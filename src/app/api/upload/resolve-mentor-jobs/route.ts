@@ -1,6 +1,5 @@
-"use server";
-
 import { NextResponse } from "next/server";
+import { requireAdminForApi } from "@/lib/authz";
 import { db } from "@/db";
 import { jobData } from "@/db/schema";
 import { eq } from "drizzle-orm";
@@ -16,6 +15,8 @@ interface Resolution {
 }
 
 export async function POST(req: Request) {
+  const denied = await requireAdminForApi();
+  if (denied) return denied;
   try {
     const { resolutions } = (await req.json()) as { resolutions: Resolution[] };
 
@@ -88,5 +89,7 @@ export async function POST(req: Request) {
 }
 
 export async function GET() {
+  const denied = await requireAdminForApi();
+  if (denied) return denied;
   return NextResponse.json({ error: "Method GET not allowed. Use POST." }, { status: 405 });
 }

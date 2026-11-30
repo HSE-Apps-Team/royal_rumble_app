@@ -1,5 +1,6 @@
 "use server";
 
+import { requireAdmin, requireAdminOrAmbassadorOfGroup, requireAdminOrMentorSelf, requireMentorSelf } from "@/lib/authz";
 import { db } from "@/db";
 import {
   seminarData,
@@ -20,6 +21,7 @@ import { eq, and, sql, isNull, inArray, asc } from "drizzle-orm";
 //--------------------------------------------------------------------------------------//
 
 export async function getGroupIds() {
+  await requireAdmin();
   const groups = await db
     .select({
       groupId: groupData.groupId,
@@ -32,6 +34,7 @@ export async function getGroupIds() {
 }
 
 export async function getAllGroups() {
+  await requireAdmin();
   const groups = await db
     .select({
       groupId: groupData.groupId,
@@ -103,6 +106,7 @@ export async function getAllGroups() {
 }
 
 export async function getAllGhostGroups() {
+  await requireAdmin();
   const students = await db
     .select({
       groupId: seminarData.groupId,
@@ -221,6 +225,7 @@ export async function getAllGhostGroups() {
 // group number in seminar_data — i.e. groups that exist for the actual event
 // but aren't reflected in the Freshmen Prep roster projection.
 export async function getNonGhostGroups() {
+  await requireAdmin();
   const ghostGroups = await getAllGhostGroups();
   const ghostNumbers = new Set(
     ghostGroups
@@ -277,6 +282,7 @@ export async function getNonGhostGroups() {
 }
 
 export async function getSeminarGroupIds() {
+  await requireAdmin();
   const ghostGroups = await getAllGhostGroups();
   return ghostGroups
     .filter((g) => g.group_id !== "Unassigned")
@@ -284,6 +290,7 @@ export async function getSeminarGroupIds() {
 }
 
 export async function getGroupByGroupId(groupId: number) {
+  await requireAdminOrAmbassadorOfGroup(groupId);
   const group = await db
     .select()
     .from(groupData)
@@ -293,6 +300,7 @@ export async function getGroupByGroupId(groupId: number) {
 }
 
 export async function getAttendeesByGroupId(groupId: number) {
+  await requireAdminOrAmbassadorOfGroup(groupId);
   const attendees = await db
     .select()
     .from(attendeeData)
@@ -306,6 +314,7 @@ export async function getAttendeesByGroupId(groupId: number) {
 // Lost?" lookup so an admin can find a student and immediately see their
 // group's info. Returns null if the attendee has no group assigned.
 export async function getGroupDetailForAttendee(attendeeId: number) {
+  await requireAdmin();
   const attendeeRows = await db
     .select({ groupId: attendeeData.groupId })
     .from(attendeeData)
@@ -322,6 +331,7 @@ export async function getGroupDetailForAttendee(attendeeId: number) {
 // rosters) without pulling every other group like getAllGroups does. Shares
 // the same GroupDetail shape so callers can swap between the two freely.
 export async function getGroupDetailByGroupId(groupId: number) {
+  await requireAdmin();
   const groupRows = await db
     .select({
       groupId: groupData.groupId,
@@ -381,6 +391,7 @@ export async function getGroupDetailByGroupId(groupId: number) {
 // number) to this real group but have no matching attendee_data row, i.e.
 // they haven't registered through GoFan yet.
 export async function getPossibleAttendeesByGroupId(groupId: number) {
+  await requireAdminOrAmbassadorOfGroup(groupId);
   const group = await db
     .select({ name: groupData.name })
     .from(groupData)
@@ -416,6 +427,7 @@ export async function getPossibleAttendeesByGroupId(groupId: number) {
 }
 
 export async function getMentorsByGroupId(groupId: number) {
+  await requireAdminOrAmbassadorOfGroup(groupId);
   const mentorsId = await db
     .select()
     .from(ambassadorData)
@@ -440,6 +452,7 @@ export async function getMentorsByGroupId(groupId: number) {
 }
 
 export async function getNullGroupAttendees() {
+  await requireAdmin();
   const attendees = await db
     .select({
       groupId: attendeeData.groupId,
@@ -453,6 +466,7 @@ export async function getNullGroupAttendees() {
 }
 
 export async function getNullGroupMentors() {
+  await requireAdmin();
   const groupLeaders = await db
     .select({
       groupId: ambassadorData.groupId,
@@ -469,6 +483,7 @@ export async function getNullGroupMentors() {
 }
 
 export async function getGroupIdByMentorId(mentorId: number) {
+  await requireMentorSelf(mentorId, "AMBASSADOR");
   const groupLeader = await db
     .select({
       groupId: ambassadorData.groupId,
@@ -480,6 +495,7 @@ export async function getGroupIdByMentorId(mentorId: number) {
 }
 
 export async function getAttendeesAttendanceByGroupId(groupId: number) {
+  await requireAdminOrAmbassadorOfGroup(groupId);
   const attendance = await db
     .select({
       attendeeId: attendeeData.attendeeId,
@@ -499,6 +515,7 @@ export async function getAttendeesAttendanceByGroupId(groupId: number) {
 }
 
 export async function getNullHallwayMentors() {
+  await requireAdmin();
   const hallwayHosts = await db
     .select({
       hallwayStopId: hallwayHostData.hallwayStopId,
@@ -513,6 +530,7 @@ export async function getNullHallwayMentors() {
 }
 
 export async function getHallwayByHallwayId(hallwayId: number) {
+  await requireAdmin();
   const hallway = await db
     .select()
     .from(hallwayStopData)
@@ -521,6 +539,7 @@ export async function getHallwayByHallwayId(hallwayId: number) {
 }
 
 export async function getMentorsByHallwayId(hallwayId: number) {
+  await requireAdmin();
   const mentorsId = await db
     .select()
     .from(hallwayHostData)
@@ -545,6 +564,7 @@ export async function getMentorsByHallwayId(hallwayId: number) {
 }
 
 export async function getAllHallways() {
+  await requireAdmin();
   const hallways = await db
     .select()
     .from(hallwayStopData)
@@ -553,6 +573,7 @@ export async function getAllHallways() {
 }
 
 export async function getHallwayIdByMentorId(mentorId: number) {
+  await requireAdminOrMentorSelf(mentorId);
   const hallwayHost = await db
     .select({
       hallwayStopId: hallwayHostData.hallwayStopId,
@@ -578,6 +599,7 @@ export async function getHallwayIdByMentorId(mentorId: number) {
 //--------------------------------------------------------------------------------------//
 
 export async function createGroups() {
+  await requireAdmin();
   const patternRows = await db
     .select()
     .from(eventOrderPattern)
@@ -644,6 +666,7 @@ export async function addCustomGroup(
   eventOrder: string[],
   routeNumber: number,
 ): Promise<{ groupId: number; name: string; eventOrder: string; routeNum: number }[]> {
+  await requireAdmin();
   const result = await db
     .insert(groupData)
     .values({
@@ -665,6 +688,7 @@ export async function addCustomGroup(
 export async function addHallway(
   hallwayName: string,
 ): Promise<{ success: boolean; hallwayName: string }> {
+  await requireAdmin();
   await db.insert(hallwayStopData).values({
     location: hallwayName,
   });
@@ -686,21 +710,25 @@ export async function addHallway(
 //--------------------------------------------------------------------------------------//
 
 export async function hasSeminarData(): Promise<boolean> {
+  await requireAdmin();
   const rows = await db.select({ freshmenId: seminarData.freshmenId }).from(seminarData).limit(1);
   return rows.length > 0;
 }
 
 export async function hasAttendeeData(): Promise<boolean> {
+  await requireAdmin();
   const rows = await db.select({ attendeeId: attendeeData.attendeeId }).from(attendeeData).limit(2);
   return rows.length > 1;
 }
 
 export async function hasGroupData(): Promise<boolean> {
+  await requireAdmin();
   const rows = await db.select({ groupId: groupData.groupId }).from(groupData).limit(1);
   return rows.length > 0;
 }
 
 export async function createSeminarGroups() {
+  await requireAdmin();
   const allStudents = await db.select().from(seminarData);
 
   // Group by teacher + period + semester
@@ -768,6 +796,7 @@ export async function createSeminarGroups() {
 }
 
 export async function syncGroups() {
+  await requireAdmin();
   // get seminar data — groupId here is the ghost-group number, not groupData.groupId
   const seminarRows = await db
     .select({
@@ -871,6 +900,7 @@ export async function updateGroupByGroupId(
   event_order: string[],
   route_num: number,
 ) {
+  await requireAdmin();
   await db
     .update(groupData)
     .set({
@@ -888,6 +918,7 @@ export async function updateGroupByGroupId(
 }
 
 export async function updateHallwayByID(hallwayId: number, location: string) {
+  await requireAdmin();
   await db
     .update(hallwayStopData)
     .set({
@@ -911,6 +942,7 @@ export async function reassignSeminarFreshman(
   freshmenId: number,
   newGroupId: number | null,
 ) {
+  await requireAdmin();
   await db
     .update(seminarData)
     .set({ groupId: newGroupId })
@@ -929,6 +961,7 @@ export async function addSeminarFreshman(data: {
   semester?: string;
   groupId: number | null;
 }) {
+  await requireAdmin();
   const existing = await db
     .select({ freshmenId: seminarData.freshmenId })
     .from(seminarData)
@@ -956,6 +989,7 @@ export async function addSeminarFreshman(data: {
 // preserving relative order, so gaps left by emptying/deleting a group
 // (e.g. moving everyone out of group 2) collapse instead of leaving a hole.
 export async function compactSeminarGroupNumbers() {
+  await requireAdmin();
   const rows = await db
     .selectDistinct({ groupId: seminarData.groupId })
     .from(seminarData)
@@ -1001,6 +1035,7 @@ export async function compactSeminarGroupNumbers() {
 //--------------------------------------------------------------------------------------//
 
 export async function deleteGroupByGroupId(groupId: number) {
+  await requireAdmin();
   await db
     .update(attendeeData)
     .set({ groupId: null })
@@ -1023,6 +1058,7 @@ export async function deleteGroupByGroupId(groupId: number) {
 }
 
 export async function deleteHallwayByStopId(stopId: number) {
+  await requireAdmin();
   await db
     .update(hallwayHostData)
     .set({ hallwayStopId: null })

@@ -106,7 +106,7 @@ export const ambassadorData = pgTable(
 
 // ---------------- mentor_data ----------------
 // Emails are always normalized to lowercase before write (see fixEmail /
-// getUserByEmail) since Microsoft Entra returns login emails in lowercase;
+// resolveSignInUser in src/lib/userIdentity.ts) since Microsoft Entra returns login emails in lowercase;
 // this index makes case-insensitive uniqueness a DB guarantee rather than
 // relying solely on that app-level discipline.
 export const mentorData = pgTable("mentor_data", {
@@ -123,6 +123,9 @@ export const mentorData = pgTable("mentor_data", {
   phoneNum:             text("phone_num"),
   pastMentor:           boolean("past_mentor"),
   interestsInvolvement: text("interests_involvement"),
+  // Microsoft Entra object ID (the `oid` claim). Bound on first sign-in by
+  // email and matched first on every later sign-in — see src/lib/userIdentity.ts.
+  entraOid:             text("entra_oid").unique(),
 }, (t) => ({
   emailLowerUnique: uniqueIndex("mentor_data_email_lower_unique").on(sql`lower(${t.email})`),
 }));
@@ -133,6 +136,8 @@ export const adminData = pgTable("admin_data", {
   email:   text("email"),
   fName:   text("f_name"),
   lName:   text("l_name"),
+  // Microsoft Entra object ID (the `oid` claim) — see mentor_data.entra_oid.
+  entraOid: text("entra_oid").unique(),
 }, (t) => ({
   emailLowerUnique: uniqueIndex("admin_data_email_lower_unique").on(sql`lower(${t.email})`),
 }));

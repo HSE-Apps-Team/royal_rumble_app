@@ -1,5 +1,6 @@
 "use server";
 
+import { requireAdmin, requireAdminOrMentorSelf, requireMentorSelf } from "@/lib/authz";
 import { db } from "@/db";
 import {
   eventsData,
@@ -21,6 +22,7 @@ import { toTitleCase } from "@/lib/toTitleCase";
 //--------------------------------------------------------------------------------------//
 
 export const getMentorById = async (mentorId: number) => {
+  await requireAdminOrMentorSelf(mentorId);
   const mentor = await db
     .select()
     .from(mentorData)
@@ -35,6 +37,7 @@ export const getMentorById = async (mentorId: number) => {
 };
 
 export const getMentors = async () => {
+  await requireAdmin();
   const mentors = await db.select().from(mentorData);
   return mentors.map((row) => ({
     ...row,
@@ -43,6 +46,7 @@ export const getMentors = async () => {
 };
 
 export const getAmbassadorAssignments = async () => {
+  await requireAdmin();
   const groups = await db
     .select({
       groupId: ambassadorData.groupId,
@@ -60,6 +64,7 @@ export const getAmbassadorAssignments = async () => {
 };
 
 export const getAmbassadorEvents = async (mentorId: number) => {
+  await requireMentorSelf(mentorId, "AMBASSADOR");
   const events = await db
     .select({
       eventId: eventsData.eventId,
@@ -94,6 +99,7 @@ export const getAmbassadorEvents = async (mentorId: number) => {
 
 // Hallway Host queries
 export async function getAllHallways() {
+  await requireAdmin();
   const hallways = await db
     .select({
       hallwayStopId: hallwayStopData.hallwayStopId,
@@ -145,6 +151,7 @@ export async function getAllHallways() {
 }
 
 export const getHallwayHostAssignments = async () => {
+  await requireAdmin();
   const hosts = await db
     .select({
       hallwayStopId: hallwayHostData.hallwayStopId,
@@ -164,6 +171,7 @@ export const getHallwayHostAssignments = async () => {
 
 // Non-utility mentor job queries (Hallway Host, Utility Squad, CCA Convos, ...)
 export const getEventsForJob = async (job: string, mentorId: number) => {
+  await requireMentorSelf(mentorId);
   const jobKey = job.trim().toUpperCase();
   const events = await db
     .select({
@@ -218,6 +226,7 @@ export const addMentor = async (data: {
   group_id?: number | null;
   hallway_stop_id?: number | null;
 }) => {
+  await requireAdmin();
   const job = data.job.trim().toUpperCase();
 
   await db.insert(mentorData).values({
@@ -296,6 +305,7 @@ export const updateMentorByID = async (
     interests_involvement?: string;
   },
 ) => {
+  await requireAdmin();
   const job = data.job.trim().toUpperCase();
 
   const currentJob = await db
@@ -352,12 +362,16 @@ export const updateMentorByID = async (
         .onConflictDoNothing();
     }
   }
+  const email = data.email.trim().toLowerCase();
   await db
     .update(mentorData)
     .set({
       fName: toTitleCase(data.f_name),
       lName: toTitleCase(data.l_name),
-      email: data.email.trim().toLowerCase(),
+      email,
+      // A new email means this row may now belong to a different person, so
+      // drop the bound Entra account; it re-binds on the next sign-in.
+      entraOid: sql`case when lower(${mentorData.email}) = ${email} then ${mentorData.entraOid} else null end`,
       gradYear: data.grad_year,
       job,
       pizzaType: data.pizza_type,
@@ -376,6 +390,7 @@ export const reassignMentorGroup = async (
   mentorId: number,
   newGroupId: number | null,
 ) => {
+  await requireAdmin();
   await db
     .update(ambassadorData)
     .set({
@@ -389,6 +404,7 @@ export const reassignMentorHallway = async (
   mentorId: number,
   newHallwayId: string,
 ) => {
+  await requireAdmin();
   if (newHallwayId.toLowerCase() === "unassigned") {
     newHallwayId = null as any;
   }
@@ -412,8 +428,8 @@ export const reassignMentorHallway = async (
 //--------------------------------------------------------------------------------------//
 
 export const deleteMentorById = async (mentorId: number) => {
+  await requireAdmin();
   const mentor = await getMentorById(mentorId);
-  console.log("Deleting mentor:", mentor);
   const job = mentor.job?.trim().toUpperCase();
   if (job === "AMBASSADOR") {
     await db

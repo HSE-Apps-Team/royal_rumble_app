@@ -22,7 +22,8 @@ generated SQL migrations.
 
 ```
 auth.ts                  Auth.js configuration (providers, session, callbacks)
-middleware.ts             Route-level auth gate for /admin and /mentor
+middleware.ts             Coarse page gate for /admin and /mentor (pages only;
+                            Server Actions and API routes check auth themselves)
 drizzle.config.ts         Drizzle Kit config (points at DATABASE_URL_UNPOOLED)
 drizzle/                  Generated SQL migrations + snapshots
 
@@ -37,11 +38,15 @@ src/actions/               Server actions ("use server") — the data-access
   group.tsx                  Groups, group assignment, ghost groups (largest file)
   job.tsx                    Job catalog (job_data) CRUD, slug/route resolution
   mentor.tsx                 Mentor roster CRUD
-  other.tsx                  Events, site content, FAQ, day-of-event stats, user lookup
+  other.tsx                  Events, site content, FAQ, day-of-event stats
   reset.tsx                  Destructive "reset table" utilities (admin only)
   routes.tsx                  Tour route engine: route assignment, scheduling, attendance
 
 src/lib/                   Small, stateless helpers
+  authz.ts                   Authorization helpers (requireAdmin, requireMentor, ...)
+                                called at the top of every Server Action / API route
+  userIdentity.ts            Server-only admin/mentor lookups by Entra oid or email,
+                                used by auth.ts (sign-in) and authz.ts (per request)
   crypto.ts                  AES-256-GCM encrypt/decrypt
   fixEmail.ts                 Email normalization (lowercase/trim)
   formatEventDates.ts         Date/time formatting for events
@@ -67,17 +72,39 @@ src/app/
 Auth is Microsoft Entra ID (Azure AD) SSO via Auth.js v5, configured in
 [`auth.ts`](../auth.ts):
 
-- **Session strategy**: JWT, 30-minute max age, no silent renewal
-  (`updateAge: 0`) — users are forced to re-authenticate every 30 minutes.
-- **Sign-in flow**: on successful OAuth, the `signIn` callback looks up the
-  user's (lowercased) email via `getUserByEmail` (`src/actions/other.tsx`),
-  which checks `mentor_data` then `admin_data`. If no match is found, the
-  user is still allowed to sign in but tagged `job = "UNREGISTERED"` — they
-  land on the homepage with no dashboard access. If matched, `user.id` and
-  `user.job` are set from the DB row and propagated onto the JWT and
-  session.
-- **Login prompt**: `prompt: "login"` forces the Microsoft login screen every
-  time rather than silently reusing an existing Microsoft session.
+- **Session strategy**: JWT with `maxAge: 30 * 60`. This is a **30-minute
+  inactivity timeout, not a hard limit.** With the JWT strategy, Auth.js
+  re-encodes the token and re-sets the session cookie with a fresh 30-minute
+  expiry every time the session is read, and `middleware.ts` (which has no
+  `matcher`, so it runs on every request) reads it on every page load,
+  client-side navigation and Server Action call. A user who keeps using the
+  site stays signed in; one who makes no request for 30 minutes is signed
+  out. `updateAge` only applies to the database session strategy and is
+  ignored for JWTs, so it isn't set. (`SessionProvider` is configured with
+  `refetchOnWindowFocus={false}`, so merely refocusing the tab doesn't
+  extend the session; the next request does.)
+- **Sign-in flow**: on successful OAuth, the `signIn` callback calls
+  `resolveSignInUser` (`src/lib/userIdentity.ts`) with the Entra object ID
+  (`oid` claim from the provider profile) and the lowercased email:
+  1. It looks for a `mentor_data` / `admin_data` row whose `entra_oid`
+     matches the `oid`.
+  2. If there is none, it falls back to a case-insensitive email match and,
+     on a hit, saves the `oid` onto that row so later sign-ins match on it.
+     A row already bound to a *different* `oid` is not matched by email.
+  3. A mentor match takes precedence over an admin match for the session's
+     `job`, as before. If nothing matches, the user can still sign in but is
+     tagged `job = "UNREGISTERED"` — they land on the homepage with no
+     dashboard access.
+
+  `user.id`, `user.job` and the `oid` are carried on the JWT and session.
+  Matching on `oid` means a changed email in Entra doesn't lock anyone out,
+  and a recycled email address can't take over someone else's row. Editing
+  a row's email in the admin UI clears its `entra_oid`, so the row re-binds
+  to whoever next signs in with the new address. The callbacks log no
+  emails or DB rows, only a generic line when sign-in is rejected.
+- **Login prompt**: `prompt: "select_account"` shows Microsoft's account
+  picker, so users choose which account to use without retyping their
+  password when they already have a Microsoft session.
 
 ### Role model
 
@@ -95,16 +122,61 @@ There is no dedicated roles table. A user's role **is** the `job` string:
 
 ### Route gating (`middleware.ts`)
 
-Middleware only does a **coarse** check, because it can't perform an async
-per-route DB lookup on every request:
+Middleware only does a **coarse** check on **pages**, using the role cached
+in the JWT:
 
 - `/admin/*` — requires a logged-in session with `job === "ADMIN"`.
 - `/mentor/*` — requires a logged-in session with a real, registered,
   non-admin `job` (i.e. not empty and not `"UNREGISTERED"`).
 
-Precise job → page matching (e.g. preventing a Hallway Host from opening the
-Ambassador route page) happens **inside the page itself**, backed by a DB
-lookup against the job catalog.
+`src/app/admin/layout.tsx` and `src/app/mentor/layout.tsx` additionally
+redirect to `/` when there is no session at all.
+
+Middleware does **not** protect Server Actions or API routes, and the pages
+don't compare the session's job to the route. The real access control is
+the per-action check described next: for example, a non-Ambassador mentor
+who opens `/mentor/ambassador` gets an error, because the Ambassador-only
+actions that page calls refuse them.
+
+### Server Action and API authorization (`src/lib/authz.ts`)
+
+Every Server Action is a public POST endpoint that can be called directly,
+with or without going through a page, so every exported function in
+`src/actions/*` (apart from a few public reads) starts with one of these
+helpers:
+
+| Helper | Allows |
+|---|---|
+| `requireUser()` | Any signed-in user who is currently an admin or a mentor |
+| `requireAdmin()` | A user with a row in `admin_data` |
+| `requireMentor(job?)` | A user with a row in `mentor_data` (optionally only the given job(s)) |
+| `requireAdminOrMentor(job?)` | Either of the above |
+| `requireMentorSelf(mentorId, job?)` | A mentor acting on their **own** `mentorId` |
+| `requireAdminOrMentorSelf(mentorId)` | An admin, or a mentor acting on their own `mentorId` |
+| `requireAdminOrAmbassadorOfGroup(groupId)` | An admin, or the Ambassador assigned to that group |
+| `requireAdminOrAmbassadorOfAttendee(attendeeId)` | An admin, or the Ambassador of that attendee's group |
+| `requireAdminForApi()` | Route Handler variant of `requireAdmin()`: returns a `401`/`403` JSON response instead of throwing |
+
+Each helper calls `auth()` and then **re-reads the user's role from the
+database** (`lookupRoles`: `admin_data` / `mentor_data` by `entra_oid`, or by
+email for sessions issued before `oid` matching existed). The JWT's `job` is
+never trusted on its own, so deleting someone's row, or changing a mentor's
+job, takes effect on their next request. The lookup is memoized per request
+with React `cache()`, so a page that calls several actions does one lookup.
+Failures throw `AuthzError` (status `401` not signed in, `403` not allowed).
+
+Public (no check) by design, because they serve public pages and return no
+personal data: `getContent` (site content), `getFAQContent`,
+`getRoyalRumbleTicketLink` and `getJobRoutes` (job → dashboard URL map).
+
+Helpers that are also used internally by a less-privileged action are split
+into a gated export plus an ungated private implementation (e.g.
+`getGroupSchedule` → `ensureGroupBlockAttendanceImpl`), so the inner call
+doesn't apply the stricter check.
+
+The old `getUserByEmail` action was removed: as an exported Server Action it
+let anyone look up whether an email belonged to an admin or mentor. The
+equivalent logic now lives in the non-action module `src/lib/userIdentity.ts`.
 
 ### Dev mode
 
@@ -117,6 +189,8 @@ does two things:
    (`admin/page.tsx`, `mentor/[job]/page.tsx`, `mentor/ambassador/page.tsx`,
    etc.) fall back to hardcoded IDs (e.g. admin ID `10000`, ambassador
    student ID `100001`) instead of reading a session.
+3. Every `src/lib/authz.ts` helper returns immediately without checking
+   anything, so Server Actions and API routes are open too.
 
 This lets you develop admin/mentor features without a Microsoft Entra app
 registration. It must never be enabled in production — it removes
@@ -209,3 +283,7 @@ development. Summary:
   (gitignored) exist. Vercel is the real deployment target — `.netlify` is
   local CLI state, not a second deployment pipeline.
 - No automated tests exist yet.
+- `npm run lint` currently crashes before linting anything: the pinned
+  `@eslint/eslintrc@^0.1.0` and `eslint-config-next@^0.2.4` are far older
+  than the installed ESLint 10. Until those are upgraded, use
+  `npx tsc --noEmit` for static checking.

@@ -5,6 +5,8 @@ declare module "next-auth" {
     user: {
       id: string
       job: string
+      /** Microsoft Entra object ID; absent on sessions issued before oid matching. */
+      oid?: string
     } & DefaultSession["user"]
   }
 
@@ -18,6 +20,7 @@ declare module "next-auth/jwt" {
   interface JWT {
     userId: string
     job: string
+    oid?: string
   }
 }
 

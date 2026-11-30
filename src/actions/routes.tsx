@@ -1,5 +1,6 @@
 "use server";
 
+import { requireAdmin, requireAdminOrAmbassadorOfGroup } from "@/lib/authz";
 // src/actions/routes.tsx
 
 import { db } from "@/db";
@@ -23,7 +24,9 @@ import { eq, asc, sql, and, inArray } from "drizzle-orm";
 
 const EVENT_START_TIME_KEY = "eventStartTime";
 
-export async function getEventStartTime(): Promise<string> {
+// Internal (ungated) reader — also used by getScheduleReferenceData, which
+// serves the Ambassador route page.
+async function readEventStartTime(): Promise<string> {
   const result = await db
     .select({ content: siteContent.content })
     .from(siteContent)
@@ -32,7 +35,13 @@ export async function getEventStartTime(): Promise<string> {
   return result[0]?.content ?? "";
 }
 
+export async function getEventStartTime(): Promise<string> {
+  await requireAdmin();
+  return readEventStartTime();
+}
+
 export async function setEventStartTime(startTime: string) {
+  await requireAdmin();
   const existing = await db
     .select()
     .from(siteContent)
@@ -74,6 +83,7 @@ function formatMinutesToTime(totalMinutes: number): string {
 // ============================================================
 
 export async function getEventOrderPatterns() {
+  await requireAdmin();
   const patterns = await db
     .select()
     .from(eventOrderPattern)
@@ -87,6 +97,7 @@ export async function getEventOrderPatterns() {
 }
 
 export async function addEventOrderPattern(blockOrder: string[]) {
+  await requireAdmin();
   const existing = await db
     .select({ patternNum: eventOrderPattern.patternNum })
     .from(eventOrderPattern)
@@ -111,6 +122,7 @@ export async function updateEventOrderPattern(
   patternId: number,
   blockOrder: string[],
 ) {
+  await requireAdmin();
   await db
     .update(eventOrderPattern)
     .set({ blockOrder: JSON.stringify(blockOrder) })
@@ -119,6 +131,7 @@ export async function updateEventOrderPattern(
 }
 
 export async function deleteEventOrderPattern(patternId: number) {
+  await requireAdmin();
   await db
     .delete(eventOrderPattern)
     .where(eq(eventOrderPattern.patternId, patternId));
@@ -130,6 +143,7 @@ export async function deleteEventOrderPattern(patternId: number) {
 // ============================================================
 
 export async function getBlockSchedule() {
+  await requireAdmin();
   return db.select().from(blockSchedule).orderBy(asc(blockSchedule.blockName));
 }
 
@@ -139,6 +153,7 @@ export async function upsertBlockSchedule(
   blockName: string,
   durationMinutes: number,
 ) {
+  await requireAdmin();
   const existing = await db
     .select()
     .from(blockSchedule)
@@ -161,6 +176,7 @@ export async function upsertBlockSchedule(
 }
 
 export async function deleteBlockSchedule(blockScheduleId: number) {
+  await requireAdmin();
   await db
     .delete(blockSchedule)
     .where(eq(blockSchedule.blockScheduleId, blockScheduleId));
@@ -172,10 +188,12 @@ export async function deleteBlockSchedule(blockScheduleId: number) {
 // ============================================================
 
 export async function getTourRoutes() {
+  await requireAdmin();
   return db.select().from(tourRoute).orderBy(asc(tourRoute.routeNum));
 }
 
 export async function getTourRouteWithStops(routeNum: number) {
+  await requireAdmin();
   const route = await db
     .select()
     .from(tourRoute)
@@ -204,6 +222,7 @@ export async function getTourRouteWithStops(routeNum: number) {
 }
 
 export async function getAllTourRoutesWithStops() {
+  await requireAdmin();
   const routes = await db
     .select()
     .from(tourRoute)
@@ -233,6 +252,7 @@ export async function getAllTourRoutesWithStops() {
 }
 
 export async function deleteTourRoute(routeId: number) {
+  await requireAdmin();
   await db.delete(tourRoute).where(eq(tourRoute.routeId, routeId));
   return { success: true, routeId };
 }
@@ -246,6 +266,7 @@ export async function addTourRouteStop(
   hallwayStopId: number,
   durationMinutes: number,
 ) {
+  await requireAdmin();
   // 1. Get next stopOrder
   const existing = await db
     .select({ stopOrder: tourRouteStop.stopOrder })
@@ -302,6 +323,7 @@ export async function addTourRouteStop(
 }
 
 export async function deleteTourRouteStop(routeStopId: number) {
+  await requireAdmin();
   const deleted = await db
     .select()
     .from(tourRouteStop)
@@ -339,6 +361,7 @@ export async function reorderTourRouteStops(
   routeId: number,
   orderedRouteStopIds: number[],
 ) {
+  await requireAdmin();
   const existing = await db
     .select({ routeStopId: tourRouteStop.routeStopId })
     .from(tourRouteStop)
@@ -378,6 +401,11 @@ export async function seedGroupRouteAttendance(
   groupId: number,
   routeNum: number,
 ) {
+  await requireAdmin();
+  return seedGroupRouteAttendanceImpl(groupId, routeNum);
+}
+
+async function seedGroupRouteAttendanceImpl(groupId: number, routeNum: number) {
   const route = await db
     .select()
     .from(tourRoute)
@@ -413,6 +441,13 @@ export async function seedGroupRouteAttendance(
 // ============================================================
 
 export async function ensureGroupBlockAttendance(groupId: number) {
+  await requireAdmin();
+  return ensureGroupBlockAttendanceImpl(groupId);
+}
+
+// Internal (ungated) — getGroupSchedule runs this for the Ambassador whose
+// group it is, after its own ownership check.
+async function ensureGroupBlockAttendanceImpl(groupId: number) {
   const group = await db
     .select({ eventOrder: groupData.eventOrder, routeNum: groupData.routeNum })
     .from(groupData)
@@ -454,7 +489,7 @@ export async function ensureGroupBlockAttendance(groupId: number) {
       }
     }),
     group[0].routeNum != null
-      ? seedGroupRouteAttendance(groupId, group[0].routeNum)
+      ? seedGroupRouteAttendanceImpl(groupId, group[0].routeNum)
       : Promise.resolve(),
   ]);
 
@@ -462,6 +497,11 @@ export async function ensureGroupBlockAttendance(groupId: number) {
 }
 
 export async function getAttendanceByGroup(groupId: number) {
+  await requireAdminOrAmbassadorOfGroup(groupId);
+  return attendanceByGroupImpl(groupId);
+}
+
+async function attendanceByGroupImpl(groupId: number) {
   return db
     .select({
       attendanceId:  groupRouteAttendance.attendanceId,
@@ -483,6 +523,7 @@ export async function markGroupPresent(
   hallwayStopId: number,
   present: boolean,
 ) {
+  await requireAdminOrAmbassadorOfGroup(groupId);
   await db
     .update(groupRouteAttendance)
     .set({ present, markedAt: present ? new Date() : null })
@@ -517,6 +558,7 @@ export async function markGroupPresent(
 // ============================================================
 
 export async function createGroupsFromDB() {
+  await requireAdmin();
   // 1. Get patterns from DB
   const patternRows = await db
     .select()
@@ -626,6 +668,7 @@ export async function createGroupsFromDB() {
 // ============================================================
 
 export async function createEstimatedGroups(count: number) {
+  await requireAdmin();
   const patternRows = await db
     .select()
     .from(eventOrderPattern)
@@ -720,7 +763,7 @@ async function getScheduleReferenceData() {
   const [blocks, eventStartTime, routes, allStops, allLocations] =
     await Promise.all([
       db.select().from(blockSchedule),
-      getEventStartTime(),
+      readEventStartTime(),
       db.select().from(tourRoute),
       db
         .select({
@@ -817,6 +860,7 @@ function computeSchedule(
 }
 
 export async function getGroupSchedule(groupId: number) {
+  await requireAdminOrAmbassadorOfGroup(groupId);
   const group = await db
     .select({ name: groupData.name, eventOrder: groupData.eventOrder, routeNum: groupData.routeNum })
     .from(groupData)
@@ -825,11 +869,11 @@ export async function getGroupSchedule(groupId: number) {
 
   if (!group[0]) return null;
 
-  await ensureGroupBlockAttendance(groupId);
+  await ensureGroupBlockAttendanceImpl(groupId);
 
   const [ref, attendanceRows] = await Promise.all([
     getScheduleReferenceData(),
-    getAttendanceByGroup(groupId),
+    attendanceByGroupImpl(groupId),
   ]);
   const attendanceByStopId = new Map(
     attendanceRows.map((a) => [a.hallwayStopId, a.present]),
@@ -852,6 +896,7 @@ export async function getGroupSchedule(groupId: number) {
 // ============================================================
 
 export async function getGroupSchedulesForGroups(groupIds: number[]) {
+  await requireAdmin();
   if (groupIds.length === 0) return new Map<number, ReturnType<typeof computeSchedule>>();
 
   const [groups, ref, attendanceRows] = await Promise.all([

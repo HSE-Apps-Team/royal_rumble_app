@@ -15,11 +15,20 @@ a `job_data.dbJob` value. `phoneNum` is encrypted at rest (see
 [`ARCHITECTURE.md`](ARCHITECTURE.md#field-level-encryption)). Has a
 **case-insensitive unique index on `email`** (`mentor_data_email_lower_unique`)
 because Microsoft Entra returns login emails in lowercase and the app always
-normalizes before writing (`fixEmail`, `getUserByEmail`) — the index makes
+normalizes before writing (`fixEmail`, `resolveSignInUser`) — the index makes
 that a DB-enforced guarantee rather than relying solely on app discipline.
 
+`entraOid` (`entra_oid`, nullable, unique) holds the user's Microsoft Entra
+object ID. It is filled in automatically the first time the user signs in
+with a matching email, and from then on sign-in and every authorization
+check match on it rather than on email (see
+[`ARCHITECTURE.md`](ARCHITECTURE.md#authentication-and-authorization)).
+Changing a row's email through the admin UI clears it, so the row re-binds
+to whoever next signs in with the new email.
+
 ### `admin_data`
-Admin accounts. Same case-insensitive unique-email pattern as `mentor_data`.
+Admin accounts. Same case-insensitive unique-email pattern as `mentor_data`,
+and the same nullable, unique `entraOid` column.
 A user with a row here is implicitly `job = "ADMIN"` (there's no explicit
 job column — see [`ARCHITECTURE.md`](ARCHITECTURE.md#role-model)).
 

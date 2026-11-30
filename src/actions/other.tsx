@@ -1,8 +1,8 @@
 "use server";
 
+import { requireAdmin, requireMentorSelf } from "@/lib/authz";
 import { db } from "@/db";
 import {
-  adminData,
   eventsData,
   attendeeData,
   mentorAttendanceData,
@@ -66,6 +66,7 @@ const assignMentorsToEvent = async (
 //                                                                                      //
 //--------------------------------------------------------------------------------------//
 export const getAllEvents = async (job?: string) => {
+  await requireAdmin();
   interface EventWithMentors {
     eventId: number;
     name: string;
@@ -135,6 +136,7 @@ export const getAllEvents = async (job?: string) => {
 };
 
 export const getEventOptions = async () => {
+  await requireAdmin();
   const events = await db
     .select({
       eventId: eventsData.eventId,
@@ -158,6 +160,7 @@ export const getEventOptions = async () => {
 };
 
 export const getEventById = async (eventId: number) => {
+  await requireAdmin();
   const event = await db
     .select()
     .from(eventsData)
@@ -170,6 +173,7 @@ export const checkMentorAttendanceCode = async (
   mentorId: number,
   code: string,
 ): Promise<{ success: true } | { success: false; error: "invalid" | "expired" | "already_checked_in" }> => {
+  await requireMentorSelf(mentorId);
   const event = await db
     .select({
       attendanceCode: eventsData.attendanceCode,
@@ -219,6 +223,7 @@ export const checkMentorAttendanceCode = async (
 };
 
 export const getMentorAttendanceAllEvents = async () => {
+  await requireAdmin();
   interface EventWithMentorsAttendance {
     eventId: number;
     name: string;
@@ -276,43 +281,8 @@ export const getMentorAttendanceAllEvents = async () => {
   return allEventsWithMentorsAttendance;
 };
 
-export const getUserByEmail = async (email: string) => {
-  const normalizedEmail = email.trim().toLowerCase();
-
-  // Check mentor
-  const mentor = await db
-    .select({
-      id: mentorData.mentorId,
-      job: mentorData.job,
-    })
-    .from(mentorData)
-    .where(sql`lower(${mentorData.email}) = ${normalizedEmail}`);
-
-  if (mentor.length > 0) {
-    return {
-      id: mentor[0].id,
-      job: mentor[0].job, // already stored in DB
-    };
-  }
-
-  // Check admin
-  const admin = await db
-    .select({
-      id: adminData.adminId,
-    })
-    .from(adminData)
-    .where(sql`lower(${adminData.email}) = ${normalizedEmail}`);
-
-  if (admin.length > 0) {
-    return {
-      id: admin[0].id,
-      job: "ADMIN",
-    };
-  }
-  return null;
-};
-
 export const getRoyalRumbleGroupAttendance = async () => {
+  await requireAdmin();
   // Interfaces inside the function
   interface Attendee {
     attendee_id: string;
@@ -430,6 +400,7 @@ export const getRoyalRumbleGroupAttendance = async () => {
 };
 
 export const getRoyalRumbleEventId = async (): Promise<number | null> => {
+  await requireAdmin();
   const royalRumbleEvent = await db
     .select({ eventId: eventsData.eventId })
     .from(eventsData)
@@ -478,6 +449,7 @@ export const getDayOfEventStats = async (): Promise<{
   groupsOnTour: number;
   groupsWithRoute: number;
 }> => {
+  await requireAdmin();
   const [attendeeCounts, mentorCountRows, tourCounts] = await Promise.all([
     db
       .select({
@@ -540,6 +512,7 @@ export const addEvent = async (data: {
   description: string;
   isRoyalRumble?: boolean;
 }) => {
+  await requireAdmin();
   const eventResult = await db
     .insert(eventsData)
     .values({
@@ -567,6 +540,7 @@ export const addEvent = async (data: {
 };
 
 export const addFAQEntry = async (question: string, answer: string) => {
+  await requireAdmin();
   const result = await db
     .insert(faqContentData)
     .values({ question, answer })
@@ -601,6 +575,7 @@ export const updateEventByID = async (
   },
   currentJob?: string,
 ) => {
+  await requireAdmin();
   await db
     .update(eventsData)
     .set({
@@ -631,6 +606,7 @@ export const setEventAttendanceCode = async (
   code: string,
   durationMinutes: number,
 ) => {
+  await requireAdmin();
   const expiresAt = new Date(Date.now() + durationMinutes * 60_000);
   await db
     .update(eventsData)
@@ -648,6 +624,7 @@ export const setEventAttendanceCode = async (
 };
 
 export const clearEventAttendanceCode = async (eventId: number) => {
+  await requireAdmin();
   await db
     .update(eventsData)
     .set({ attendanceCode: null, attendanceCodeExpiresAt: null })
@@ -660,6 +637,7 @@ export const updateMentorAttendanceById = async (
   mentorId: number,
   status: boolean,
 ) => {
+  await requireAdmin();
   await db
     .update(mentorAttendanceData)
     .set({ status: status })
@@ -681,6 +659,7 @@ export const confirmMentorAttendanceOverrides = async (
   eventId: number,
   mentorIds: number[],
 ) => {
+  await requireAdmin();
   if (mentorIds.length > 0) {
     await db
       .update(mentorAttendanceData)
@@ -700,6 +679,7 @@ export const updateFAQEntryById = async (
   question: string,
   answer: string,
 ) => {
+  await requireAdmin();
   await db
     .update(faqContentData)
     .set({ question, answer })
@@ -713,6 +693,7 @@ export const updateFAQEntryById = async (
 };
 
 export const updateRoyalRumbleTicketLink = async (link: string) => {
+  await requireAdmin();
   const existing = await db
     .select()
     .from(siteContent)
@@ -743,6 +724,7 @@ export const updateRoyalRumbleTicketLink = async (link: string) => {
 //                                                                                      //
 //--------------------------------------------------------------------------------------//
 export const deleteEvent = async (eventId: number) => {
+  await requireAdmin();
   await db.delete(eventsData).where(eq(eventsData.eventId, eventId));
 
   await db
@@ -752,6 +734,7 @@ export const deleteEvent = async (eventId: number) => {
 };
 
 export const deleteFAQEntry = async (id: number) => {
+  await requireAdmin();
   await db.delete(faqContentData).where(eq(faqContentData.id, id));
   return { success: true, id };
 };
@@ -777,6 +760,7 @@ export async function getContent(key: string) {
 }
 
 export async function saveContent(key: string, content: string) {
+  await requireAdmin();
   const existing = await db
     .select()
     .from(siteContent)

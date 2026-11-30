@@ -1,6 +1,5 @@
-"use server";
-
 import { NextResponse } from "next/server";
+import { requireAdminForApi } from "@/lib/authz";
 import { db } from "@/db";
 import { mentorData, mentorAttendanceData } from "@/db/schema";
 import { and, eq, inArray } from "drizzle-orm";
@@ -38,6 +37,8 @@ export interface MentorAttendanceMismatch {
 }
 
 export async function POST(req: Request) {
+  const denied = await requireAdminForApi();
+  if (denied) return denied;
   try {
     const { fileData, eventId } = await req.json();
 
@@ -191,6 +192,8 @@ export async function POST(req: Request) {
 }
 
 export async function GET() {
+  const denied = await requireAdminForApi();
+  if (denied) return denied;
   return NextResponse.json(
     { error: "Method GET not allowed. Use POST." },
     { status: 405 },

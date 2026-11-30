@@ -17,9 +17,9 @@ export default async function MentorLayout({
   if (!DEV_MODE) {
     const session = await auth();
 
-    // Not logged in → send to login
+    // Not logged in → send to the homepage (same as middleware.ts)
     if (!session?.user) {
-      redirect("/login");
+      redirect("/");
     }
   }
 

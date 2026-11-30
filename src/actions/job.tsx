@@ -1,5 +1,6 @@
 "use server";
 
+import { requireAdmin, requireMentor } from "@/lib/authz";
 import { db } from "@/db";
 import { jobData, mentorData, eventsData, siteContent } from "@/db/schema";
 import { eq, sql } from "drizzle-orm";
@@ -11,10 +12,12 @@ import { eq, sql } from "drizzle-orm";
 //--------------------------------------------------------------------------------------//
 
 export const getAllJobs = async () => {
+  await requireAdmin();
   return db.select().from(jobData).orderBy(jobData.jobId);
 };
 
 export const getNonUtilityJobs = async () => {
+  await requireAdmin();
   return db
     .select()
     .from(jobData)
@@ -23,13 +26,19 @@ export const getNonUtilityJobs = async () => {
 };
 
 export const getJobBySlug = async (slug: string) => {
+  await requireMentor();
   const rows = await db.select().from(jobData).where(eq(jobData.slug, slug)).limit(1);
   return rows[0];
 };
 
 // Maps DB job name (e.g. "HALLWAY HOST") -> route, for job-based redirects.
+// Public: used by the homepage and the login button before/without a role
+// check. Returns only job names and URL paths, no personal data.
 export const getJobRoutes = async (): Promise<Record<string, string>> => {
-  const jobs = await getAllJobs();
+  const jobs = await db
+    .select({ dbJob: jobData.dbJob, slug: jobData.slug })
+    .from(jobData)
+    .orderBy(jobData.jobId);
   return Object.fromEntries(jobs.map((job) => [job.dbJob, `/mentor/${job.slug}`]));
 };
 
@@ -51,6 +60,7 @@ const slugify = (label: string) =>
     .replace(/^_+|_+$/g, "");
 
 export const addJob = async (label: string) => {
+  await requireAdmin();
   const trimmedLabel = label.trim();
   if (!trimmedLabel) {
     return { success: false, error: "Job name is required." };
@@ -108,6 +118,7 @@ export const addJob = async (label: string) => {
 //--------------------------------------------------------------------------------------//
 
 export const renameJob = async (jobId: number, newLabel: string) => {
+  await requireAdmin();
   const trimmedLabel = newLabel.trim();
   if (!trimmedLabel) {
     return { success: false, error: "Job name is required." };
@@ -204,6 +215,7 @@ export const renameJob = async (jobId: number, newLabel: string) => {
 //--------------------------------------------------------------------------------------//
 
 export const deleteJob = async (jobId: number) => {
+  await requireAdmin();
   const current = await db
     .select()
     .from(jobData)

@@ -7,7 +7,18 @@ exist because they need to run outside the Server Action calling convention
 (NextAuth's own handler) or accept a large file payload from a client-side
 `fetch`.
 
-All routes below are POST-only; each responds `405` to `GET`.
+All upload routes below are POST-only and **admin-only**. Each handler
+(including the `GET` stub) first calls `requireAdminForApi()`
+(`src/lib/authz.ts`), which re-checks the caller against `admin_data`:
+
+| Caller | Response |
+|---|---|
+| Not signed in | `401 { "error": "Not signed in." }` |
+| Signed in, not a current admin | `403 { "error": "Not authorized." }` |
+| Admin, `GET` | `405` |
+
+No redirects are issued, so the admin upload page's existing `data.error`
+handling shows these messages. With `DEV_MODE=true` the check is skipped.
 
 ## `POST/GET /api/auth/[...nextauth]`
 
@@ -130,3 +141,25 @@ are Next.js Server Actions, not REST endpoints, so they have no URL. See
 [`ARCHITECTURE.md`](ARCHITECTURE.md#directory-map) for which file owns
 which domain (events/content in `other.tsx`, groups in `group.tsx`, tour
 routing in `routes.tsx`, etc.).
+
+Even without a URL, each Server Action can be invoked by anyone who sends
+the right POST request, so **every exported action performs its own
+authorization check** (see
+[`ARCHITECTURE.md`](ARCHITECTURE.md#server-action-and-api-authorization-srclibauthzts)).
+A denied call throws an `AuthzError`, which reaches the caller as a failed
+action (a rejected promise in Client Components, the error page in Server
+Components). Summary:
+
+| Access | Actions |
+|---|---|
+| Public | `getContent`, `getFAQContent`, `getRoyalRumbleTicketLink`, `getJobRoutes` |
+| Any mentor, own data only | `getEventsForJob`, `checkMentorAttendanceCode`; `getJobBySlug` (any mentor) |
+| Ambassador, own data only | `getAmbassadorEvents`, `getGroupIdByMentorId` |
+| Admin, or the Ambassador of that group / attendee | `getGroupByGroupId`, `getMentorsByGroupId`, `getAttendeesByGroupId`, `getPossibleAttendeesByGroupId`, `getAttendeesAttendanceByGroupId`, `getGroupSchedule`, `getAttendanceByGroup`, `markGroupPresent`, `updateAttendeeAttendanceById` |
+| Admin, or the mentor themself | `getMentorById`, `getHallwayIdByMentorId` |
+| Admin only | Everything else (all creates, updates, deletes, resets, rosters, uploads and admin reads) |
+
+New exported actions must start with the appropriate helper; a "use server"
+file must not export anything that should not be callable from the browser.
+Put internal helpers in a non-action module (as `src/lib/userIdentity.ts` is)
+or keep them unexported.

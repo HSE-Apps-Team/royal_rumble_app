@@ -3,6 +3,12 @@ import MicrosoftEntraID from "next-auth/providers/microsoft-entra-id";
 
 const isDevMode = process.env.DEV_MODE === "true";
 
+// The Entra object ID (`oid` claim) — stable per account, unlike email.
+function getOid(profile: unknown): string | null {
+  const oid = (profile as { oid?: unknown } | null | undefined)?.oid;
+  return typeof oid === "string" && oid.trim() ? oid.trim() : null;
+}
+
 export const { handlers, signIn, signOut, auth } = NextAuth({
   providers: isDevMode
     ? []
@@ -12,33 +18,34 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
           clientSecret: process.env.AUTH_MICROSOFT_ENTRA_ID_SECRET!,
           issuer: `https://login.microsoftonline.com/${process.env.AUTH_MICROSOFT_ENTRA_TENANT_ID}/v2.0`,
           authorization: {
-            params: { prompt: "login" },
+            params: { prompt: "select_account" },
           },
         }),
       ],
 
+  // With the JWT strategy, Auth.js re-issues the session cookie with a fresh
+  // 30-minute expiry on every session read (each request through
+  // middleware.ts, and each useSession() fetch), so this is a 30-minute
+  // INACTIVITY timeout, not a hard cap. `updateAge` only applies to the
+  // database strategy and is ignored here. See docs/ARCHITECTURE.md.
   session: {
     strategy: "jwt",
     maxAge: 30 * 60,
-    updateAge: 0,
   },
 
   callbacks: {
-    async signIn({ user }) {
-      console.log("OAuth user:", user.email);
+    async signIn({ user, profile }) {
+      const oid = getOid(profile);
 
-      if (!user.email) {
-        console.log("No email from provider");
+      if (!oid && !user.email) {
+        console.warn("[auth] Sign-in rejected: provider returned neither an oid nor an email.");
         return false;
       }
 
-      const { getUserByEmail } = await import("@/actions/other");
-      const dbUser = await getUserByEmail(user.email.trim().toLowerCase());
-
-      console.log("DB user:", dbUser);
+      const { resolveSignInUser } = await import("@/lib/userIdentity");
+      const dbUser = await resolveSignInUser({ oid, email: user.email });
 
       if (!dbUser) {
-        console.log("User not found in DB");
         user.job = "UNREGISTERED";
         return true;
       }
@@ -49,7 +56,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       return true;
     },
 
-    async jwt({ token, user }) {
+    async jwt({ token, user, profile }) {
       if (user) {
         if (typeof user.id === "string") {
           token.userId = user.id;
@@ -58,6 +65,11 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         if (typeof user.job === "string") {
           token.job = user.job;
         }
+      }
+
+      if (profile) {
+        const oid = getOid(profile);
+        if (oid) token.oid = oid;
       }
 
       return token;
@@ -71,6 +83,10 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
 
         if (typeof token.job === "string") {
           session.user.job = token.job;
+        }
+
+        if (typeof token.oid === "string") {
+          session.user.oid = token.oid;
         }
       }
 

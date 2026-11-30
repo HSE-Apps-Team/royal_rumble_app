@@ -1,5 +1,6 @@
 "use server";
 
+import { requireAdmin, requireAdminOrAmbassadorOfAttendee } from "@/lib/authz";
 import { db } from "@/db";
 import { attendeeData, seminarData, groupData } from "@/db/schema";
 import { eq, asc, sql } from "drizzle-orm";
@@ -13,6 +14,7 @@ import { toTitleCase } from "@/lib/toTitleCase";
 //--------------------------------------------------------------------------------------//
 
 export const getAttendeeById = async (attendeeId: number) => {
+  await requireAdmin();
   const attendee = await db
     .select()
     .from(attendeeData)
@@ -27,6 +29,7 @@ export const getAttendeeById = async (attendeeId: number) => {
 };
 
 export const getAttendees = async () => {
+  await requireAdmin();
   const attendees = await db.select().from(attendeeData);
   return attendees.map((row) => ({
     ...row,
@@ -35,6 +38,7 @@ export const getAttendees = async () => {
 };
 
 export const getAttendeesAttendance = async () => {
+  await requireAdmin();
   const attendees = await db
     .select({
       fName: attendeeData.fName,
@@ -49,6 +53,7 @@ export const getAttendeesAttendance = async () => {
 };
 
 export const getAttendeeByIdFromSchoolData = async (freshmenId: number) => {
+  await requireAdmin();
   const freshman = await db
     .select()
     .from(seminarData)
@@ -63,6 +68,7 @@ export const getAttendeeByIdFromSchoolData = async (freshmenId: number) => {
 // returns every eligible student (unfiltered, unlimited), so the picker can
 // show the full roster by default.
 export const searchSeminarCandidates = async (query: string) => {
+  await requireAdmin();
   const trimmed = query.trim();
 
   const [seminarRows, existingAttendeeIds, groupRows] = await Promise.all([
@@ -131,6 +137,7 @@ export const searchSeminarCandidates = async (query: string) => {
 // searches the actual attendee roster instead of the seminar roster, and
 // includes each attendee's current group so results are useful at a glance.
 export const searchCheckedInAttendees = async (query: string) => {
+  await requireAdmin();
   const trimmed = query.trim();
 
   const [attendees, groupRows] = await Promise.all([
@@ -205,6 +212,7 @@ export const addAttendee = async (data: {
   freshmen_id: number;
   primary_language?: string;
 }) => {
+  await requireAdmin();
   // Check seminar data for this attendee
   const seminarRecord = await db
     .select()
@@ -261,6 +269,7 @@ export const addWalkInAttendee = async (data: {
   attendee_id: number;
   group_id: number;
 }) => {
+  await requireAdmin();
   const existing = await db
     .select({ attendeeId: attendeeData.attendeeId })
     .from(attendeeData)
@@ -334,6 +343,7 @@ export const updateAttendeeByID = async (
     health_concerns?: string;
   },
 ) => {
+  await requireAdmin();
   await db
     .update(attendeeData)
     .set({
@@ -352,6 +362,7 @@ export const reassignAttendeeGroup = async (
   attendeeId: number,
   newGroupId: number | null,
 ) => {
+  await requireAdmin();
   await db
     .update(attendeeData)
     .set({
@@ -365,6 +376,7 @@ export const updateAttendeeAttendanceById = async (
   attendeeId: number,
   newStatus: boolean,
 ) => {
+  await requireAdminOrAmbassadorOfAttendee(attendeeId);
   await db
     .update(attendeeData)
     .set({
@@ -381,6 +393,7 @@ export const updateAttendeeAttendanceById = async (
 //                                                                                      //
 //--------------------------------------------------------------------------------------//
 export const deleteAttendeeById = async (attendeeId: number) => {
+  await requireAdmin();
   await db.delete(attendeeData).where(eq(attendeeData.attendeeId, attendeeId));
   return { success: true, id: attendeeId };
 };

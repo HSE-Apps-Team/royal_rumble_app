@@ -240,8 +240,12 @@ present/absent through different flows:
 
 1. **Mentor event check-in** (`mentor_attendance_data`) — was a given mentor
    present at a given event. Two ways to mark it:
-   - An **attendance code**: each event (`events_data`) can have a
-     time-limited `attendanceCode` mentors self-enter.
+   - The **ID Scanner** (`src/app/components/AttendanceScanner.tsx`): an
+     admin scans each mentor's student ID card with the device camera
+     (ZXing, Code 39/128, see `src/lib/barcodeCamera.ts`), and
+     `scanMentorAttendance` sets the mentor's row present. Launched from
+     `/admin/events` and `/admin/attendance/mentor`. Ported from Royal Roll Call.
+   - The admin **checkbox** on `/admin/attendance/mentor`.
    - A **bulk scan upload**: `POST /api/upload/mentor-attendance` bulk-marks
      mentors present from a scanned roster spreadsheet.
 2. **Group tour attendance** (`group_route_attendance`) — whether a

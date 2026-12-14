@@ -80,14 +80,12 @@ Hallway Host mentor → hallway stop assignment. Unique on `mentorId`.
 ### `events_data`
 Event/session records. Supports an optional second date/time
 (`date2`/`time2`) for recurring or two-part events. `isRoyalRumble` flags
-the main event vs. other mentor events (e.g. training). `attendanceCode` +
-`attendanceCodeExpiresAt` back the self-service mentor check-in feature —
-admins generate a time-limited code per event that mentors enter to mark
-themselves present.
+the main event vs. other mentor events (e.g. training).
 
 ### `mentor_attendance_data`
 Per-mentor, per-event presence flag. Unique on `(mentorId, eventId)`. Set
-either by a mentor entering the event's attendance code, or in bulk via
+by an admin scanning the mentor's student ID with the ID Scanner
+(`scanMentorAttendance`), by the admin checkbox, or in bulk via
 `POST /api/upload/mentor-attendance` (see [`API.md`](API.md)).
 
 ## Tour route management system

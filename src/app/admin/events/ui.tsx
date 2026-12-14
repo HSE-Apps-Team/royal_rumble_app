@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import "bootstrap-icons/font/bootstrap-icons.css";
 import LogoButton from "../../components/logoButton";
@@ -8,11 +9,14 @@ import LoginButton from "../../components/loginButton";
 import ViewDropdown from "../../components/viewDropdown";
 import CheckBoxTable from "../../components/checkBoxTable";
 import AddButton from "../../components/addButton";
-import AttendanceCodeControl from "../../components/AttendanceCodeControl";
 import "../../css/admin.css";
+import "../../css/attendanceScanner.css";
 import "../../css/logo+login.css";
 import { deleteEvent } from "../../../../src/actions/other";
 import { formatEventDates } from "@/lib/formatEventDates";
+
+// The scanner pulls in ZXing, so it only loads in the browser when an admin opens it
+const AttendanceScanner = dynamic(() => import("../../components/AttendanceScanner"), { ssr: false });
 
 interface Events {
   events: Array<{
@@ -25,8 +29,6 @@ interface Events {
     location: string;
     job: string;
     description: string | null;
-    attendanceCode: string | null;
-    attendanceCodeExpiresAt: string | null;
     mentors: Array<{
       fName: string;
       lName: string;
@@ -50,6 +52,19 @@ export default function AdminEventsUI({
   const router = useRouter();
 
   const [events, setEvents] = useState(allEvents);
+  const [scannerEventId, setScannerEventId] = useState<number | null>(null);
+  const scannerEvent = events.events.find((e) => e.eventId === scannerEventId) ?? null;
+
+  // A scan marked a mentor present: tick their box here without a reload
+  const markPresent = (eventId: number, mentorId: number) => {
+    setEvents((prev) => ({
+      events: prev.events.map((e) =>
+        e.eventId !== eventId
+          ? e
+          : { ...e, mentors: e.mentors.map((m) => (m.mentor_id === mentorId ? { ...m, status: true } : m)) },
+      ),
+    }));
+  };
 
   useEffect(() => {
     setEvents(allEvents);
@@ -162,11 +177,22 @@ export default function AdminEventsUI({
                 {event.description || "No description"}
               </div>
 
-              <AttendanceCodeControl
-                eventId={event.eventId}
-                attendanceCode={event.attendanceCode}
-                attendanceCodeExpiresAt={event.attendanceCodeExpiresAt}
-              />
+              <div style={{ marginTop: "16px" }}>
+                <label className="info-label">Attendance:</label>
+                <div style={{ display: "flex", alignItems: "center", gap: "12px", marginTop: "6px" }}>
+                  <span style={{ color: "var(--primaryBlue)", fontWeight: "bold" }}>
+                    {event.mentors.filter((m) => m.status).length} / {event.mentors.length} checked in
+                  </span>
+                  <button
+                    type="button"
+                    className="attendance-scanner-button"
+                    onClick={() => setScannerEventId(event.eventId)}
+                  >
+                    <i className="bi bi-upc-scan" aria-hidden="true" />
+                    Launch ID Scanner
+                  </button>
+                </div>
+              </div>
 
               <label className="info-label" style={{ marginTop: "30px" }}>
                 Mentors:
@@ -198,6 +224,20 @@ export default function AdminEventsUI({
           return { success: result.success };
         }}
       />
+
+      {scannerEvent && (
+        <AttendanceScanner
+          eventId={scannerEvent.eventId}
+          eventName={scannerEvent.name}
+          eventSubtitle={`${formatEventDates(scannerEvent)} · ${scannerEvent.location}`}
+          mentors={scannerEvent.mentors}
+          onCheckedIn={(mentorId) => markPresent(scannerEvent.eventId, mentorId)}
+          onClose={() => {
+            setScannerEventId(null);
+            router.refresh();
+          }}
+        />
+      )}
     </main>
   );
 }

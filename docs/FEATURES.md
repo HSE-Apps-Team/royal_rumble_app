@@ -21,10 +21,10 @@ Gated to `job === "ADMIN"` (see [`ARCHITECTURE.md`](ARCHITECTURE.md#route-gating
 - `/admin/all_groups` — list of all freshman groups
 - `/admin/ghost_groups` — groups with no members or incomplete assignment, for cleanup
 - `/admin/attendance` — attendance hub with three sub-views:
-  - `/admin/attendance/mentor` — review/manage mentor event check-in, generate attendance codes
+  - `/admin/attendance/mentor` — review/manage mentor event check-in, scan mentor student IDs
   - `/admin/attendance/all_groups` — review group tour-stop attendance
   - `/admin/attendance/attendees` — review student check-in
-- `/admin/events` — event CRUD (create/edit sessions, dates, attendance codes)
+- `/admin/events` — event CRUD (create/edit sessions, dates, launch the ID scanner)
 
 **Setup & Configuration** — done ahead of the event:
 - `/admin/admin` — manage admin accounts

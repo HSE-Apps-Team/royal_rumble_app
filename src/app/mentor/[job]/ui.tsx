@@ -38,7 +38,6 @@ export default function NonUtilityJobUI({
     date2?: string | null;
     time2?: string | null;
     description: string | null;
-    attendanceCodeActive: boolean;
     attended: boolean;
   }>;
 }) {
@@ -79,7 +78,7 @@ export default function NonUtilityJobUI({
       </header>
       <section className="mentor-info-box">
         <InfoBox headerText="Event Details">
-          <EventCheckInTable mentorId={mentorsData.mentorId} events={events} />
+          <EventCheckInTable events={events} />
         </InfoBox>
       </section>
 

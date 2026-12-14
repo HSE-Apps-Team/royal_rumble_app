@@ -22,6 +22,13 @@
       "when": 1796067631630,
       "tag": "0002_entra_oid",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797277299572,
+      "tag": "0003_drop_attendance_code",
+      "breakpoints": true
     }
   ]
 }

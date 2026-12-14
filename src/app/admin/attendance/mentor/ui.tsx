@@ -1,4 +1,5 @@
 "use client";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import "bootstrap-icons/font/bootstrap-icons.css";
@@ -7,11 +8,15 @@ import LoginButton from "../../../components/loginButton";
 import InfoBox from "../../../components/infoBox";
 import CheckBoxTable from "../../../components/checkBoxTable";
 import "../../../css/admin.css";
+import "../../../css/attendanceScanner.css";
 import "../../../css/logo+login.css";
 import { updateMentorAttendanceById } from "../../../../actions/other";
 import ExportToExcelButton from "@/src/app/components/ExportToExcelButton";
 import { useToast } from "../../../context/ToastContext";
 import { formatEventDates } from "@/lib/formatEventDates";
+
+// The scanner pulls in ZXing, so it only loads in the browser when an admin opens it
+const AttendanceScanner = dynamic(() => import("../../../components/AttendanceScanner"), { ssr: false });
 
 interface Mentor {
   fName: string;
@@ -50,6 +55,23 @@ export default function AdminAttendanceMentorUI({
     "default",
   );
   const [showPresent, setShowPresent] = useState(true);
+  const [scannerOpen, setScannerOpen] = useState(false);
+
+  // A scan marked a mentor present: tick their box without a reload
+  const markScanned = (eventId: number, mentorId: number) => {
+    setAttendanceState((prev) =>
+      prev.map((event) =>
+        event.eventId !== eventId
+          ? event
+          : {
+              ...event,
+              mentors: event.mentors.map((mentor) =>
+                mentor.mentor_id === mentorId ? { ...mentor, status: true } : mentor,
+              ),
+            },
+      ),
+    );
+  };
 
   useEffect(() => {
     setAttendanceState(mentorAttendance);
@@ -223,7 +245,16 @@ export default function AdminAttendanceMentorUI({
       </div>
 
       <InfoBox headerText="Mentors">
-        <section style={{ display: "flex", justifyContent: "right", marginBottom: "10px", width: "92%" }}>
+        <section style={{ display: "flex", justifyContent: "right", gap: "12px", marginBottom: "10px", width: "92%" }}>
+          <button
+            type="button"
+            className="attendance-scanner-button"
+            onClick={() => setScannerOpen(true)}
+            disabled={!selectedEventData}
+          >
+            <i className="bi bi-upc-scan" aria-hidden="true" />
+            Launch ID Scanner
+          </button>
           <ExportToExcelButton
             headers={["First Name", "Last Name", "Student ID", "Job", "Status"]}
             data={filteredMentors.map((mentor) => [
@@ -249,6 +280,17 @@ export default function AdminAttendanceMentorUI({
           onStatusChange={handleStatusChange}
         />
       </InfoBox>
+
+      {scannerOpen && selectedEventData && (
+        <AttendanceScanner
+          eventId={selectedEventData.eventId}
+          eventName={selectedEventData.name}
+          eventSubtitle={formatEventDates(selectedEventData)}
+          mentors={selectedEventData.mentors}
+          onCheckedIn={(mentorId) => markScanned(selectedEventData.eventId, mentorId)}
+          onClose={() => setScannerOpen(false)}
+        />
+      )}
     </main>
   );
 }

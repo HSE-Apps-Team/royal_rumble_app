@@ -74,7 +74,6 @@ export const getAmbassadorEvents = async (mentorId: number) => {
       date2: eventsData.date2,
       time2: eventsData.time2,
       description: eventsData.description,
-      attendanceCodeExpiresAt: eventsData.attendanceCodeExpiresAt,
       attended: mentorAttendanceData.status,
     })
     .from(eventsData)
@@ -89,10 +88,6 @@ export const getAmbassadorEvents = async (mentorId: number) => {
     .where(sql`upper(trim(${eventsData.job})) IN ('AMBASSADOR', 'ALL')`);
   return events.map((event) => ({
     ...event,
-    attendanceCodeActive: Boolean(
-      event.attendanceCodeExpiresAt &&
-        new Date(event.attendanceCodeExpiresAt).getTime() > Date.now(),
-    ),
     attended: event.attended ?? false,
   }));
 };
@@ -182,7 +177,6 @@ export const getEventsForJob = async (job: string, mentorId: number) => {
       date2: eventsData.date2,
       time2: eventsData.time2,
       description: eventsData.description,
-      attendanceCodeExpiresAt: eventsData.attendanceCodeExpiresAt,
       attended: mentorAttendanceData.status,
     })
     .from(eventsData)
@@ -197,10 +191,6 @@ export const getEventsForJob = async (job: string, mentorId: number) => {
     .where(sql`upper(trim(${eventsData.job})) IN (${jobKey}, 'ALL')`);
   return events.map((event) => ({
     ...event,
-    attendanceCodeActive: Boolean(
-      event.attendanceCodeExpiresAt &&
-        new Date(event.attendanceCodeExpiresAt).getTime() > Date.now(),
-    ),
     attended: event.attended ?? false,
   }));
 };

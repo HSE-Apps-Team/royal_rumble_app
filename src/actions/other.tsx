@@ -1,6 +1,6 @@
 "use server";
 
-import { requireAdmin, requireMentorSelf } from "@/lib/authz";
+import { requireAdmin } from "@/lib/authz";
 import { db } from "@/db";
 import {
   eventsData,
@@ -13,8 +13,11 @@ import {
   groupRouteAttendance,
   tourRoute,
   tourRouteStop,
+  adminData,
+  seminarData,
 } from "@/db/schema";
 import { eq, asc, and, sql, inArray } from "drizzle-orm";
+import { normalizeId, scannedStudentId } from "@/lib/scannerIds";
 
 //--------------------------------------------------------------------------------------//
 //                                                                                      //
@@ -77,8 +80,6 @@ export const getAllEvents = async (job?: string) => {
     location: string;
     job: string;
     description: string | null;
-    attendanceCode: string | null;
-    attendanceCodeExpiresAt: string | null;
     mentors: Array<{
       fName: string;
       lName: string;
@@ -120,10 +121,6 @@ export const getAllEvents = async (job?: string) => {
       time2: event.time2 ?? null,
       location: String(event.location),
       description: event.description,
-      attendanceCode: event.attendanceCode,
-      attendanceCodeExpiresAt: event.attendanceCodeExpiresAt
-        ? new Date(event.attendanceCodeExpiresAt).toISOString()
-        : null,
       mentors: attendance as Array<{
         fName: string;
         lName: string;
@@ -168,58 +165,111 @@ export const getEventById = async (eventId: number) => {
   return event[0];
 };
 
-export const checkMentorAttendanceCode = async (
+// Why a scanned ID cannot be checked in to an event. isAdmin and isFreshman mean the
+// ID is not a mentor but belongs to an admin or a freshman, so the scanner can say who it is.
+export type ScanMissReason = "notAnId" | "notAMentor" | "notAssigned" | "isAdmin" | "isFreshman";
+
+export type ScanMentorResult =
+  | {
+      success: true;
+      kind: "checkedIn" | "alreadyCheckedIn";
+      mentor: { mentorId: number; fName: string; lName: string };
+    }
+  | { success: true; kind: "miss"; scannedId: string; reason: ScanMissReason; name?: string }
+  | { success: false; error: string };
+
+// A scanned ID that is not a mentor: check whether it is an admin or a freshman
+// (registered attendee, or on the freshman seminar roster) so the scanner can say so.
+const whoElseIs = async (
+  id: number,
+): Promise<{ reason: ScanMissReason; name?: string }> => {
+  const nameOf = (r: { fName: string | null; lName: string | null }) =>
+    `${r.fName ?? ""} ${r.lName ?? ""}`.trim() || undefined;
+
+  const [admin] = await db
+    .select({ fName: adminData.fName, lName: adminData.lName })
+    .from(adminData)
+    .where(eq(adminData.adminId, id))
+    .limit(1);
+  if (admin) return { reason: "isAdmin", name: nameOf(admin) };
+
+  const [attendee] = await db
+    .select({ fName: attendeeData.fName, lName: attendeeData.lName })
+    .from(attendeeData)
+    .where(eq(attendeeData.attendeeId, id))
+    .limit(1);
+  if (attendee) return { reason: "isFreshman", name: nameOf(attendee) };
+
+  const [seminar] = await db
+    .select({ fName: seminarData.fName, lName: seminarData.lName })
+    .from(seminarData)
+    .where(eq(seminarData.freshmenId, id))
+    .limit(1);
+  if (seminar) return { reason: "isFreshman", name: nameOf(seminar) };
+
+  return { reason: "notAMentor" };
+};
+
+// Mark a mentor present at an event from a scanned student ID card. Writes the
+// same mentor_attendance_data.status flag the admin checkboxes do, and only for
+// mentors already on the event (assigned by job when the event was created).
+export const scanMentorAttendance = async (
   eventId: number,
-  mentorId: number,
-  code: string,
-): Promise<{ success: true } | { success: false; error: "invalid" | "expired" | "already_checked_in" }> => {
-  await requireMentorSelf(mentorId);
-  const event = await db
-    .select({
-      attendanceCode: eventsData.attendanceCode,
-      attendanceCodeExpiresAt: eventsData.attendanceCodeExpiresAt,
-    })
-    .from(eventsData)
-    .where(eq(eventsData.eventId, eventId));
-
-  const row = event[0];
-  if (
-    !row?.attendanceCode ||
-    row.attendanceCode.trim().toUpperCase() !== code.trim().toUpperCase()
-  ) {
-    return { success: false, error: "invalid" };
-  }
-  if (
-    !row.attendanceCodeExpiresAt ||
-    new Date(row.attendanceCodeExpiresAt).getTime() < Date.now()
-  ) {
-    return { success: false, error: "expired" };
+  rawScannedId: string,
+): Promise<ScanMentorResult> => {
+  await requireAdmin();
+  const scannedId = normalizeId(rawScannedId);
+  const mentorId = scannedStudentId(scannedId);
+  if (mentorId === null) {
+    return { success: true, kind: "miss", scannedId, reason: "notAnId" };
   }
 
-  const existing = await db
-    .select({ status: mentorAttendanceData.status })
-    .from(mentorAttendanceData)
-    .where(
-      and(
-        eq(mentorAttendanceData.eventId, eventId),
-        eq(mentorAttendanceData.mentorId, mentorId),
-      ),
-    );
-  if (existing[0]?.status) {
-    return { success: false, error: "already_checked_in" };
+  try {
+    const rows = await db
+      .select({
+        mentorId: mentorData.mentorId,
+        fName: mentorData.fName,
+        lName: mentorData.lName,
+        status: mentorAttendanceData.status,
+        assigned: mentorAttendanceData.eventId,
+      })
+      .from(mentorData)
+      .leftJoin(
+        mentorAttendanceData,
+        and(
+          eq(mentorAttendanceData.mentorId, mentorData.mentorId),
+          eq(mentorAttendanceData.eventId, eventId),
+        ),
+      )
+      .where(eq(mentorData.mentorId, mentorId))
+      .limit(1);
+
+    const row = rows[0];
+    if (!row) {
+      return { success: true, kind: "miss", scannedId, ...(await whoElseIs(mentorId)) };
+    }
+    if (row.assigned === null) {
+      return { success: true, kind: "miss", scannedId, reason: "notAssigned" };
+    }
+
+    const mentor = { mentorId: row.mentorId, fName: row.fName ?? "", lName: row.lName ?? "" };
+    if (row.status) {
+      return { success: true, kind: "alreadyCheckedIn", mentor };
+    }
+
+    await db
+      .update(mentorAttendanceData)
+      .set({ status: true })
+      .where(
+        and(
+          eq(mentorAttendanceData.eventId, eventId),
+          eq(mentorAttendanceData.mentorId, mentorId),
+        ),
+      );
+    return { success: true, kind: "checkedIn", mentor };
+  } catch {
+    return { success: false, error: "Could not save this scan. Please try again." };
   }
-
-  await db
-    .update(mentorAttendanceData)
-    .set({ status: true })
-    .where(
-      and(
-        eq(mentorAttendanceData.eventId, eventId),
-        eq(mentorAttendanceData.mentorId, mentorId),
-      ),
-    );
-
-  return { success: true };
 };
 
 export const getMentorAttendanceAllEvents = async () => {
@@ -599,37 +649,6 @@ export const updateEventByID = async (
   }
 
   return { success: true, eventId: eventId };
-};
-
-export const setEventAttendanceCode = async (
-  eventId: number,
-  code: string,
-  durationMinutes: number,
-) => {
-  await requireAdmin();
-  const expiresAt = new Date(Date.now() + durationMinutes * 60_000);
-  await db
-    .update(eventsData)
-    .set({
-      attendanceCode: code.trim().toUpperCase(),
-      attendanceCodeExpiresAt: expiresAt,
-    })
-    .where(eq(eventsData.eventId, eventId));
-  return {
-    success: true,
-    eventId,
-    code: code.trim().toUpperCase(),
-    expiresAt: expiresAt.toISOString(),
-  };
-};
-
-export const clearEventAttendanceCode = async (eventId: number) => {
-  await requireAdmin();
-  await db
-    .update(eventsData)
-    .set({ attendanceCode: null, attendanceCodeExpiresAt: null })
-    .where(eq(eventsData.eventId, eventId));
-  return { success: true, eventId };
 };
 
 export const updateMentorAttendanceById = async (

@@ -3,7 +3,7 @@
 import LogoButton from "../../../components/logoButton";
 import LoginButton from "../../../components/loginButton";
 import InfoBox from "../../../components/infoBox";
-import EventCheckInTablePreview from "../../../components/EventCheckInTablePreview";
+import EventCheckInTable from "../../../components/EventCheckInTable";
 import NavButton from "../../../components/addButton";
 import MobileNav from "../../../components/MobileNav";
 import "../../../css/mentor.css";
@@ -24,7 +24,6 @@ export default function NonUtilityJobPreview() {
       time2: "11:00 AM",
       description:
         "Training for all Royal Rumble mentors: choose one of the 2 available dates.",
-      attendanceCodeActive: false,
       attended: true,
     },
     {
@@ -35,7 +34,6 @@ export default function NonUtilityJobPreview() {
       date2: null,
       time2: null,
       description: "Job-specific rehearsal for Royal Rumble mentors",
-      attendanceCodeActive: true,
       attended: false,
     },
     {
@@ -46,7 +44,6 @@ export default function NonUtilityJobPreview() {
       date2: null,
       time2: null,
       description: "The official Royal Rumble new student orientation",
-      attendanceCodeActive: false,
       attended: false,
     },
   ];
@@ -108,7 +105,7 @@ export default function NonUtilityJobPreview() {
       </header>
       <section className="mentor-info-box">
         <InfoBox headerText="Event Details">
-          <EventCheckInTablePreview events={events} />
+          <EventCheckInTable events={events} />
         </InfoBox>
       </section>
 

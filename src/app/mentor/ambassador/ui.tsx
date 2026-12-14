@@ -38,7 +38,6 @@ export default function AmbassadorUI({
     date2?: string | null;
     time2?: string | null;
     description: string | null;
-    attendanceCodeActive: boolean;
     attended: boolean;
   }>;
   groupDetails: {
@@ -197,10 +196,7 @@ export default function AmbassadorUI({
             Dates:
           </div>
 
-          <EventCheckInTable
-            mentorId={mentorsData.mentorId}
-            events={ambassadorEvents}
-          />
+          <EventCheckInTable events={ambassadorEvents} />
         </InfoBox>
       </section>
 

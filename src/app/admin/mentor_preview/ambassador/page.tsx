@@ -7,7 +7,7 @@ import MentorButtons from "../../../components/mentorButtons";
 import NavButton from "../../../components/addButton";
 import MobileNav from "../../../components/MobileNav";
 import InfoTable from "../../../components/infoTable";
-import EventCheckInTablePreview from "../../../components/EventCheckInTablePreview";
+import EventCheckInTable from "../../../components/EventCheckInTable";
 import "../../../css/mentor.css";
 import "../../../css/logo+login.css";
 import "../../../css/mobile-nav.css";
@@ -26,7 +26,6 @@ export default function AmbassadorPreview() {
       time2: "11:00 AM",
       description:
         "Training for all Royal Rumble mentors: choose one of the 2 available dates.",
-      attendanceCodeActive: false,
       attended: true,
     },
     {
@@ -37,7 +36,6 @@ export default function AmbassadorPreview() {
       date2: null,
       time2: null,
       description: "Job-specific rehearsal for Royal Rumble mentors",
-      attendanceCodeActive: true,
       attended: false,
     },
     {
@@ -48,7 +46,6 @@ export default function AmbassadorPreview() {
       date2: null,
       time2: null,
       description: "The official Royal Rumble new student orientation",
-      attendanceCodeActive: false,
       attended: false,
     },
   ];
@@ -271,7 +268,7 @@ export default function AmbassadorPreview() {
             Dates:
           </div>
 
-          <EventCheckInTablePreview events={ambassadorEvents} />
+          <EventCheckInTable events={ambassadorEvents} />
         </InfoBox>
       </section>
 

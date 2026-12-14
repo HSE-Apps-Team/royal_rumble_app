@@ -72,7 +72,7 @@ with `POST /api/upload/resolve-mentor-jobs`.
 ## `POST /api/upload/mentor-attendance`
 
 Bulk mentor **event check-in** from a scanned roster spreadsheet — a
-separate mechanism from the self-service attendance-code check-in (see
+separate mechanism from the in-app ID Scanner check-in (see
 [`ARCHITECTURE.md`](ARCHITECTURE.md#attendance-tracking-two-independent-systems)).
 
 **Request body**:
@@ -153,7 +153,7 @@ Components). Summary:
 | Access | Actions |
 |---|---|
 | Public | `getContent`, `getFAQContent`, `getRoyalRumbleTicketLink`, `getJobRoutes` |
-| Any mentor, own data only | `getEventsForJob`, `checkMentorAttendanceCode`; `getJobBySlug` (any mentor) |
+| Any mentor, own data only | `getEventsForJob`; `getJobBySlug` (any mentor) |
 | Ambassador, own data only | `getAmbassadorEvents`, `getGroupIdByMentorId` |
 | Admin, or the Ambassador of that group / attendee | `getGroupByGroupId`, `getMentorsByGroupId`, `getAttendeesByGroupId`, `getPossibleAttendeesByGroupId`, `getAttendeesAttendanceByGroupId`, `getGroupSchedule`, `getAttendanceByGroup`, `markGroupPresent`, `updateAttendeeAttendanceById` |
 | Admin, or the mentor themself | `getMentorById`, `getHallwayIdByMentorId` |

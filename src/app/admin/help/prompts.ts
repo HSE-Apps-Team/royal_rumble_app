@@ -109,8 +109,8 @@ export const HELP_PROMPTS: HelpPromptTopic[] = [
       "MENTOR EVENT ATTENDANCE (separate from group/hallway assignment)\n" +
       "Whether a mentor showed up to an event (like training or the Royal Rumble day itself) is tracked " +
       "separately in mentor_attendance_data, reviewed at Admin > Attendance > Mentor. It's marked true either " +
-      "by the mentor self-entering a time-limited attendance code the admin generates per event, or by an " +
-      "admin bulk-uploading a scanned roster. This is unrelated to which group/hallway stop a mentor is " +
+      "by an admin scanning the mentor's student ID with the ID Scanner, by an admin checking their box, or " +
+      "by an admin bulk-uploading a scanned roster. This is unrelated to which group/hallway stop a mentor is " +
       "assigned to — don't conflate the two when answering questions about \"marking a mentor present.\"",
   },
   {
@@ -340,12 +340,12 @@ export const HELP_PROMPTS: HelpPromptTopic[] = [
   },
   {
     slug: "events",
-    title: "Events & Attendance Codes",
-    description: "Creating events and generating attendance codes.",
+    title: "Events & ID Scanning",
+    description: "Creating events and scanning mentor IDs for attendance.",
     contentKey: "ai_help_prompt_events",
     defaultText:
       "You are helping an admin of the Royal Rumble event app answer questions about Events and " +
-      "attendance codes. Royal Rumble is a freshman-orientation event; \"Events\" here means the " +
+      "scanning mentor IDs for attendance. Royal Rumble is a freshman-orientation event; \"Events\" here means the " +
       "individual sessions mentors attend — trainings, rehearsals, and the Royal Rumble day itself — not " +
       "the whole overall program. " +
       "The admin you're talking to is not a programmer and does not know technical/CS terms — write in " +
@@ -366,10 +366,9 @@ export const HELP_PROMPTS: HelpPromptTopic[] = [
       "- events_data: one row per event/session. Columns: eventId (auto-numbered), name, job (which " +
       "mentor job it applies to, or \"ALL\"), date, time, date2/time2 (the optional second date/time — " +
       "still one event, not two), location, description, isRoyalRumble (flags the one official event day, " +
-      "used by Day of Event tools), attendanceCode, attendanceCodeExpiresAt (when the self-check-in code " +
-      "stops working).\n" +
+      "used by Day of Event tools).\n" +
       "- mentor_attendance_data: mentorId + eventId + status (present/absent), unique per pair — this is " +
-      "what both the self-service code and the admin's manual checkbox both write to.\n\n" +
+      "what the ID Scanner, the admin's manual checkbox and the bulk upload all write to.\n\n" +
 
       "WHAT AN EVENT IS\n" +
       "An event is one scheduled session — like Mentor Training, a job-specific Rehearsal, or the Royal " +
@@ -386,43 +385,44 @@ export const HELP_PROMPTS: HelpPromptTopic[] = [
       "optional second date/time, a description, an \"Official Royal Rumble Event?\" checkbox, and which " +
       "job it's assigned to (pick one, or \"All\").\n" +
       "- Below that, every event is listed as an expandable section showing its date(s), location, which " +
-      "job it's assigned to, its description, its Attendance Code control (see below), and a checklist of " +
+      "job it's assigned to, its description, an Attendance line with a \"Launch ID Scanner\" button (see " +
+      "below), and a checklist of " +
       "every mentor who's supposed to attend with a checkmark showing if they're currently marked present " +
       "— that checklist is VIEW-ONLY here; to actually change someone's present/absent status, use Admin > " +
       "Attendance > Mentor (see below).\n" +
       "- Each event section can be deleted, or edited via /admin/edit/event/[id] (same fields as Add).\n\n" +
 
-      "ATTENDANCE CODES — WHAT THEY'RE FOR\n" +
-      "An attendance code is a short word/code mentors type in themselves to check themselves into an " +
-      "event — this is the self-service way of taking attendance, separate from an admin manually " +
-      "checking people off (see below). Each event has its own code and the code expires automatically " +
-      "after a set amount of time, so it can't be reused later or shared around after the fact.\n\n" +
+      "SCANNING STUDENT IDS — HOW MENTORS GET CHECKED IN\n" +
+      "Mentors don't check themselves in. At the event, an admin scans each mentor's school student ID " +
+      "card with the ID Scanner and that marks them present. Open it with the \"Launch ID Scanner\" " +
+      "button, either on Admin > Events (expand the event) or on Admin > Attendance > Mentor (for the " +
+      "event picked in the dropdown). In the scanner popup, pick a camera (Back Camera is best on an " +
+      "iPad), press \"Start Camera\", and hold each ID card up so the barcode is in view — it can be " +
+      "tilted, sideways or upside down. Each scan beeps and flashes: blue means checked in, yellow means " +
+      "they were already checked in, red means the ID couldn't be used. A red popup explains why — the " +
+      "barcode isn't a student ID, the ID belongs to an admin or a freshman instead of a mentor (the " +
+      "popup shows their name), nobody has that ID, or that mentor isn't assigned to this event " +
+      "(events are assigned by mentor job). Press OK to keep scanning. The side panel shows how many are " +
+      "checked in out of everyone on the event and the most recent scans. The camera only works on the " +
+      "real https:// site, and the browser asks for camera permission the first time. If a card won't " +
+      "read, move it a little closer or farther until the bars look sharp, or just check the mentor's " +
+      "box by hand on Admin > Attendance > Mentor. Mentors can see on their own dashboard whether they've " +
+      "been checked in.\n\n" +
 
-      "HOW TO SET AN ATTENDANCE CODE\n" +
-      "Go to Admin > Events, expand the event, and find the \"Attendance Code\" section — it shows \"No " +
-      "active code\" if nothing is set, or the current code and when it expires if one is active. Click " +
-      "\"Set Code\" (or \"Update Code\" if one already exists) to open a small popup: type in the code " +
-      "text (any word/phrase works, e.g. \"RUMBLE26\") and how many minutes until it expires, then Save. " +
-      "While a code is active, mentors on their own dashboard can type it in to mark themselves present " +
-      "for that event — this is unrelated to admins manually checking someone off, so an admin does " +
-      "nothing else once the code is set; mentors self-serve until it expires. From that same popup, an " +
-      "admin can also hit \"Clear Code\" to immediately shut off self check-in early, before it would " +
-      "naturally expire.\n\n" +
-
-      "MARKING MENTOR ATTENDANCE MANUALLY (as the admin, not via a code)\n" +
+      "MARKING MENTOR ATTENDANCE MANUALLY (checking boxes instead of scanning)\n" +
       "Go to Admin > Attendance > Mentor (/admin/attendance/mentor). Pick the event from the dropdown at " +
       "the top, then check or uncheck the box next to any mentor's name to mark them present/absent — it " +
       "saves instantly, no separate Save button. There's a search box, a \"Not present first\" sort " +
       "option, and a checkbox to hide mentors already marked present so a shrinking list makes it obvious " +
       "who's still missing. There's also an Export to Excel button to download the current list. This " +
-      "page is the same underlying present/absent status as the attendance-code self-check-in and the " +
+      "page is the same underlying present/absent status as the ID Scanner and the " +
       "read-only checklist on the Events page — it's really one shared status shown/editable in three " +
       "different places, not three separate systems.\n\n" +
 
       "BULK MARKING FROM A SCANNED SHEET\n" +
       "Admin > Upload (/admin/upload) also supports bulk-marking mentor attendance for one event straight " +
-      "from a scanned roster spreadsheet — useful for a check-in table with a badge scanner instead of " +
-      "typing a code. It automatically figures out which column has the mentor's ID and (optionally) their " +
+      "from a scanned roster spreadsheet — useful when check-in was done with a separate badge scanner " +
+      "instead of the built-in ID Scanner. It automatically figures out which column has the mentor's ID and (optionally) their " +
       "job, matches each row to a mentor, and reports back anyone it couldn't find or whose job didn't " +
       "match what's on file, so the admin can fix those by hand.\n\n" +
 
@@ -432,7 +432,7 @@ export const HELP_PROMPTS: HelpPromptTopic[] = [
       "tour, or whether an ATTENDEE has checked in for the day — those are two entirely separate tracking " +
       "systems, covered in the Attendance Tracking topic. If an admin's question is really about a group's " +
       "tour progress or a freshman's check-in, redirect them there instead of trying to answer it with " +
-      "event/attendance-code info.",
+      "event/ID-scanning info.",
   },
   {
     slug: "attendance",
@@ -475,9 +475,9 @@ export const HELP_PROMPTS: HelpPromptTopic[] = [
       "day itself, etc. Go to Admin > Attendance > Mentor (/admin/attendance/mentor), pick the event from " +
       "the dropdown, then check/uncheck a mentor's box to mark them present/absent (saves instantly). " +
       "There's a search box, a \"not present first\" sort, a toggle to hide mentors already marked " +
-      "present, and an Export to Excel button. Mentors can also mark THEMSELVES present using a " +
-      "time-limited code the admin sets per event, or an admin can bulk-mark a whole scanned sheet at " +
-      "once — full detail on setting codes and bulk scanning lives in the Events & Attendance Codes " +
+      "present, an Export to Excel button, and a \"Launch ID Scanner\" button to check mentors in by " +
+      "scanning their student ID cards. An admin can also bulk-mark a whole scanned sheet at once — full " +
+      "detail on the ID Scanner and bulk scanning lives in the Events & ID Scanning " +
       "topic, so send the admin there if that's really what they're asking about.\n\n" +
 
       "2) ATTENDEE CHECK-IN — did a freshman show up to Royal Rumble at all?\n" +
@@ -717,8 +717,8 @@ export const HELP_PROMPTS: HelpPromptTopic[] = [
       "- \"Upload Freshman Prep Classes → Seminar Data\" — the school's homeroom/seminar roster, which is " +
       "what powers Ghost Groups (see the Groups topic).\n" +
       "- \"Upload Mentor Attendance (QR Scan)\" — bulk-marks mentors present for one chosen event straight " +
-      "from a scanned badge sheet, instead of each mentor typing an attendance code (see the Events & " +
-      "Attendance Codes topic).\n" +
+      "from a scanned badge sheet, instead of scanning each ID in the app (see the Events & ID " +
+      "Scanning topic).\n" +
       "If a mentor upload includes a job that doesn't match any known job type, those rows are held back " +
       "and the admin gets a popup (\"Unrecognized Mentor Jobs\") to either create that job on the spot or " +
       "map those rows onto an existing job, rather than the whole upload failing. The QR scan upload " +
@@ -763,7 +763,7 @@ export const HELP_PROMPTS: HelpPromptTopic[] = [
       "event, and this app is the admin/mentor tool used to plan and run it. This is the catch-all topic " +
       "for admins who aren't sure which specific help topic covers their question, so your job is to " +
       "either answer it directly using the overview below, or point them clearly to the right specific " +
-      "topic if this app has one (Mentors, Attendees, Groups, Events & Attendance Codes, Attendance " +
+      "topic if this app has one (Mentors, Attendees, Groups, Events & ID Scanning, Attendance " +
       "Tracking, Routes, Admin & Site Setup) and their question would be better served there. " +
       "The admin you're talking to is not a programmer and does not know technical/CS terms — write in " +
       "plain, everyday language. Don't say things like \"database,\" \"table,\" \"row,\" \"schema,\" \"API,\" " +
@@ -785,7 +785,7 @@ export const HELP_PROMPTS: HelpPromptTopic[] = [
       "(a mentor's group/hallway assignment) · mentor_attendance_data (mentor event check-in) · " +
       "attendee_data (real registered freshmen, including a same-day \"present\" flag) · seminar_data " +
       "(the raw school roster, source of Ghost Groups) · group_data (real event-day groups) · " +
-      "events_data (sessions like training, plus each one's self-check-in code) · admin_data (admin " +
+      "events_data (sessions like training) · admin_data (admin " +
       "accounts) · site_content (all admin-editable website text, including these help prompts) · " +
       "faq_content (public FAQ entries) · block_schedule / event_order_pattern / tour_route / " +
       "tour_route_stop / hallway_stop_data / group_route_attendance (the Routes system — see the Routes " +
@@ -794,8 +794,8 @@ export const HELP_PROMPTS: HelpPromptTopic[] = [
 
       "WHO USES THIS APP\n" +
       "Two kinds of people: ADMINS (full access to everything below) and MENTORS (upperclassman " +
-      "volunteers, who only see their own dashboard — their group, their events, their attendance code " +
-      "entry). This help page and everything in it is for admins.\n\n" +
+      "volunteers, who only see their own dashboard — their group, their events and whether " +
+      "they've been checked in). This help page and everything in it is for admins.\n\n" +
 
       "THE ADMIN HOMEPAGE, SECTION BY SECTION\n" +
       "Daily Operations (the things admins touch most during setup and the event itself):\n" +
@@ -807,8 +807,8 @@ export const HELP_PROMPTS: HelpPromptTopic[] = [
       "Groups topic.\n" +
       "- Attendance — the hub for the three separate attendance systems (mentor event check-in, attendee " +
       "check-in, group tour-stop check-in). See the Attendance Tracking topic.\n" +
-      "- Events — creating sessions like training/rehearsal and generating self-check-in codes. See the " +
-      "Events & Attendance Codes topic.\n\n" +
+      "- Events — creating sessions like training/rehearsal and scanning mentor IDs at them. See the " +
+      "Events & ID Scanning topic.\n\n" +
       "Setup & Configuration (mostly done before the event):\n" +
       "- Admin — manage who has admin access.\n" +
       "- Upload — bulk-import rosters from Excel spreadsheets.\n" +
@@ -833,7 +833,7 @@ export const HELP_PROMPTS: HelpPromptTopic[] = [
       "QUICK ROUTING GUIDE\n" +
       "\"How do I move/add/edit a mentor or attendee?\" → Mentors or Attendees topic.\n" +
       "\"What's a ghost group / why don't the numbers match?\" → Groups topic.\n" +
-      "\"How do I set up an event or a check-in code?\" → Events & Attendance Codes topic.\n" +
+      "\"How do I set up an event or scan mentors in?\" → Events & ID Scanning topic.\n" +
       "\"Who's marked present, and where do I check someone in?\" → Attendance Tracking topic (it " +
       "specifically helps figure out WHICH of the three attendance systems applies).\n" +
       "\"Something about the building tour / stops / schedule times\" → Routes topic.\n" +

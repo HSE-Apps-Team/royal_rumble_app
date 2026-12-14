@@ -182,9 +182,7 @@ export default function AdminAttendanceMentorUI({
         <i className="bi bi-arrow-left"></i>
       </button>
 
-      <div className="search-container"
-           style={{ width: "100%", display: "flex", alignItems: "center", gap: "100px" }}
-      >
+      <div className="search-container search-filters">
         <div className="search-row">
           <input
             type="text"
@@ -222,26 +220,15 @@ export default function AdminAttendanceMentorUI({
             <option value="notPresentFirst">Not present first</option>
           </select>
         </div>
-        <div
-          className="form-check"
-          style={{ display: "flex", alignItems: "center", gap: "8px" }}
-        >
+        <label className="checkbox-label">
           <input
             type="checkbox"
-            className="form-check-input"
-            id="showPresentCheckbox"
+            className="checkbox-input"
             checked={showPresent}
             onChange={(e) => setShowPresent(e.target.checked)}
-            style={{ width: "18px", height: "18px", cursor: "pointer" }}
           />
-          <label
-            className="form-check-label"
-            htmlFor="showPresentCheckbox"
-            style={{ cursor: "pointer", whiteSpace: "nowrap" }}
-          >
-            Show mentors marked as present
-          </label>
-        </div>
+          Show mentors marked as present
+        </label>
       </div>
 
       <InfoBox headerText="Mentors">

@@ -462,6 +462,39 @@
   max-width: 600px;
 }
 
+/* Search bar with extra filters (dropdowns, toggles): wraps instead of
+   running off the right edge of the page */
+.search-container.search-filters {
+  width: auto;
+  margin: 60px 5% 20px 15%;
+  flex-wrap: wrap;
+  gap: 20px 30px;
+  box-sizing: border-box;
+}
+
+.search-filters .search-row,
+.search-filters .search-dropdown {
+  flex: 1 1 260px;
+  width: auto;
+  justify-content: flex-start;
+}
+
+.search-filters .form-select {
+  width: 100%;
+  min-width: 0;
+}
+
+.search-filters .checkbox-label {
+  color: var(--primaryBlue);
+  font-weight: 700;
+  font-size: 1.4rem;
+  cursor: pointer;
+}
+
+.search-filters .checkbox-input {
+  cursor: pointer;
+}
+
 .search-dropdown{
   width: 100%;
   display: flex;
@@ -884,6 +917,16 @@
   .search-row {
     max-width: 100%;
     flex-wrap: wrap;
+  }
+
+  .search-container.search-filters {
+    margin: 40px 0 20px;
+    padding: 0 16px;
+  }
+
+  .search-filters .checkbox-label {
+    font-size: 1.1rem;
+    white-space: normal;
   }
 
   .search-input {
